@@ -7,7 +7,9 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.utils import get_md5_hash_password
 
-from .models import User
+from apps.branches.models import Branch
+
+from .models import Role, User
 
 
 def check_password_strength(password, user, field):
@@ -34,7 +36,7 @@ class RefreshSerializer(TokenRefreshSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
-    """Used by Super Admins to manage accounts."""
+    """Account management by Super Admins, and by Branch Admins for their own Staff."""
 
     password = serializers.CharField(
         write_only=True, required=False, trim_whitespace=False, max_length=128
@@ -44,13 +46,14 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             "id", "username", "email", "first_name", "last_name",
-            "role", "is_active", "password", "date_joined", "last_login",
+            "role", "branch", "is_active", "password", "date_joined", "last_login",
         ]  # fmt: skip
         read_only_fields = ["date_joined", "last_login"]
 
     def validate(self, attrs):
         user = self.instance
         password = attrs.get("password")
+        self._validate_role_and_branch(attrs)
 
         if user is None:
             if password is None:
@@ -75,6 +78,47 @@ class UserSerializer(serializers.ModelSerializer):
             check_password_strength(password, User(**profile), "password")
         return attrs
 
+    def get_fields(self):
+        fields = super().get_fields()
+        actor = getattr(self.context.get("request"), "user", None)
+        # Another branch's ID looks nonexistent to a Branch Admin.
+        if actor and actor.is_authenticated and not actor.is_super_admin:
+            fields["branch"].queryset = Branch.objects.filter(pk=actor.branch_id)
+        return fields
+
+    def validate_branch(self, branch):
+        unchanged = self.instance and branch and branch.pk == self.instance.branch_id
+        if branch and not branch.is_active and not unchanged:
+            raise serializers.ValidationError("This branch is inactive.")
+        return branch
+
+    def _validate_role_and_branch(self, attrs):
+        actor = self.context["request"].user
+        user = self.instance
+
+        if not actor.is_super_admin:
+            if attrs.get("role", Role.STAFF) != Role.STAFF:
+                raise serializers.ValidationError(
+                    {"role": ["You can only manage Staff users."]}
+                )
+            if user is None:
+                attrs.setdefault("branch", actor.branch)
+            if "branch" in attrs and attrs["branch"] is None:
+                raise serializers.ValidationError({"branch": ["This field is required."]})
+            return
+
+        role = attrs.get("role", user.role if user else Role.STAFF)
+        if role == Role.SUPER_ADMIN:
+            if attrs.get("branch"):
+                raise serializers.ValidationError(
+                    {"branch": ["A Super Admin cannot be assigned to a branch."]}
+                )
+            attrs["branch"] = None
+        elif not attrs.get("branch", user.branch if user else None):
+            raise serializers.ValidationError(
+                {"branch": ["Branch Admin and Staff users need a branch."]}
+            )
+
     def create(self, validated_data):
         return User.objects.create_user(**validated_data)
 
@@ -85,10 +129,18 @@ class UserSerializer(serializers.ModelSerializer):
         return super().update(instance, validated_data)
 
 
+class BranchSummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Branch
+        fields = ["id", "code", "name", "is_active"]
+
+
 class MeSerializer(serializers.ModelSerializer):
+    branch = BranchSummarySerializer(read_only=True, allow_null=True)
+
     class Meta:
         model = User
-        fields = ["id", "username", "email", "first_name", "last_name", "role"]
+        fields = ["id", "username", "email", "first_name", "last_name", "role", "branch"]
         read_only_fields = fields
 
 

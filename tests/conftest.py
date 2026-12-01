@@ -3,6 +3,7 @@ from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from apps.accounts.models import Role, User
+from apps.branches.models import Branch
 
 PASSWORD = "Str0ng-Pharma-Pass!"
 
@@ -23,8 +24,20 @@ def api():
 
 
 @pytest.fixture
-def make_user(db):
+def branch(db):
+    return Branch.objects.create(code="DT", name="Downtown")
+
+
+@pytest.fixture
+def other_branch(db):
+    return Branch.objects.create(code="UP", name="Uptown")
+
+
+@pytest.fixture
+def make_user(branch):
     def make(username, role=Role.STAFF, **kwargs):
+        if role != Role.SUPER_ADMIN:
+            kwargs.setdefault("branch", branch)
         return User.objects.create_user(
             username=username, password=PASSWORD, role=role, **kwargs
         )

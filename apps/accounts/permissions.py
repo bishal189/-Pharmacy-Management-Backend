@@ -10,9 +10,10 @@ class HasRole(BasePermission):
 
     def has_permission(self, request, view):
         user = request.user
-        return bool(
-            user and user.is_authenticated and user.role in self.allowed_roles
-        )
+        if not (user and user.is_authenticated and user.role in self.allowed_roles):
+            return False
+        # Users of a deactivated branch lose access until it is reactivated.
+        return user.is_super_admin or bool(user.branch and user.branch.is_active)
 
 
 class IsSuperAdmin(HasRole):

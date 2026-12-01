@@ -5,6 +5,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.db import IntegrityError, connection, transaction
 
 from apps.accounts.models import Role, User
+from apps.branches.models import Branch
 from apps.accounts.permissions import IsAnyRole, IsBranchAdminOrAbove, IsSuperAdmin
 from tests.conftest import PASSWORD
 
@@ -35,25 +36,25 @@ def admin_client(client_for, super_admin):
 def test_permission_classes(rf, permission, allowed):
     request = rf.get("/")
     for role in Role:
-        request.user = User(role=role)
+        request.user = User(role=role, branch=Branch(is_active=True))
         assert permission().has_permission(request, None) is (role in allowed)
     request.user = AnonymousUser()
     assert permission().has_permission(request, None) is False
 
 
 @pytest.mark.parametrize("fixture", ["branch_admin", "staff"])
-def test_only_super_admin_manages_users(request, client_for, super_admin, fixture):
+def test_lower_roles_cannot_escalate(request, client_for, super_admin, fixture):
     user = request.getfixturevalue(fixture)
     client = client_for(user)
     responses = [
-        client.get(URL),
-        client.post(URL, payload()),
         client.get(detail(super_admin)),
         client.patch(detail(user), {"role": "SUPER_ADMIN"}),
         client.put(detail(user), payload(role="SUPER_ADMIN")),
         client.delete(detail(super_admin)),
     ]
-    assert [r.status_code for r in responses] == [403] * 6
+    # Staff have no access at all; to a Branch Admin these users do not exist.
+    expected = 403 if user.role == Role.STAFF else 404
+    assert [r.status_code for r in responses] == [expected] * 4
     user.refresh_from_db()
     assert user.role == Role(request.getfixturevalue(fixture).role)
     assert not user.is_super_admin
@@ -65,8 +66,11 @@ def test_anonymous_gets_401(api, db):
 
 
 @pytest.mark.parametrize("role", list(Role))
-def test_create_user(admin_client, api, role):
-    response = admin_client.post(URL, payload(role=role, is_superuser=True, is_staff=True))
+def test_create_user(admin_client, branch, role):
+    body = payload(role=role, is_superuser=True, is_staff=True)
+    if role != Role.SUPER_ADMIN:
+        body["branch"] = branch.pk
+    response = admin_client.post(URL, body)
     assert response.status_code == 201
     assert "password" not in response.data
     user = User.objects.get(username="newbie")
@@ -86,14 +90,14 @@ def test_create_user(admin_client, api, role):
         ({"username": "samantha.jones", "password": "samantha.jones"}, "password"),
     ],
 )
-def test_create_validation(admin_client, overrides, field):
-    response = admin_client.post(URL, payload(**overrides))
+def test_create_validation(admin_client, branch, overrides, field):
+    response = admin_client.post(URL, payload(branch=branch.pk, **overrides))
     assert response.status_code == 400
     assert field in response.data
 
 
-def test_create_requires_password(admin_client):
-    response = admin_client.post(URL, {"username": "newbie"})
+def test_create_requires_password(admin_client, branch):
+    response = admin_client.post(URL, {"username": "newbie", "branch": branch.pk})
     assert response.status_code == 400
     assert "password" in response.data
 
@@ -148,18 +152,23 @@ def test_super_admin_cannot_delete_self(admin_client, super_admin):
     assert super_admin.is_active
 
 
-def test_role_change_applies_to_existing_token(client_for, super_admin, make_user):
+def test_role_change_applies_to_existing_token(
+    client_for, super_admin, make_user, branch
+):
     other = make_user("other", Role.SUPER_ADMIN)
     other_client = client_for(other)
     assert other_client.get(URL).status_code == 200
-    client_for(super_admin).patch(detail(other), {"role": "STAFF"})
+    client_for(super_admin).patch(
+        detail(other), {"role": "STAFF", "branch": branch.pk}
+    )
     assert other_client.get(URL).status_code == 403
 
 
-def test_create_superuser_gets_role_and_demotion_removes_admin_site(db):
+def test_create_superuser_gets_role_and_demotion_removes_admin_site(branch):
     user = User.objects.create_superuser("boss", "", PASSWORD)
     assert user.is_super_admin and user.is_superuser
     user.role = Role.STAFF
+    user.branch = branch
     user.save()
     user.refresh_from_db()
     assert not user.is_superuser and not user.is_staff
