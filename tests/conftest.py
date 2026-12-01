@@ -1,0 +1,71 @@
+import pytest
+from django.core.cache import cache
+from rest_framework.test import APIClient
+
+from apps.accounts.models import Role, User
+
+PASSWORD = "Str0ng-Pharma-Pass!"
+
+
+@pytest.fixture(autouse=True)
+def fast_passwords(settings):
+    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+
+@pytest.fixture(autouse=True)
+def clear_throttle_cache():
+    cache.clear()
+
+
+@pytest.fixture
+def api():
+    return APIClient()
+
+
+@pytest.fixture
+def make_user(db):
+    def make(username, role=Role.STAFF, **kwargs):
+        return User.objects.create_user(
+            username=username, password=PASSWORD, role=role, **kwargs
+        )
+
+    return make
+
+
+@pytest.fixture
+def super_admin(make_user):
+    return make_user("root", Role.SUPER_ADMIN)
+
+
+@pytest.fixture
+def branch_admin(make_user):
+    return make_user("manager", Role.BRANCH_ADMIN)
+
+
+@pytest.fixture
+def staff(make_user):
+    return make_user("cashier", Role.STAFF)
+
+
+@pytest.fixture
+def tokens_for():
+    """Log in through the real endpoint."""
+
+    def get(user, password=PASSWORD):
+        response = APIClient().post(
+            "/api/v1/auth/login/", {"username": user.username, "password": password}
+        )
+        assert response.status_code == 200, response.data
+        return response.data
+
+    return get
+
+
+@pytest.fixture
+def client_for(tokens_for):
+    def get(user):
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens_for(user)['access']}")
+        return client
+
+    return get
