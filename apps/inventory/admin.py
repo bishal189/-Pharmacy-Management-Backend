@@ -1,14 +1,10 @@
 from django.contrib import admin
 
-from .models import Batch
+from .models import Batch, StockMovement
 
 
-@admin.register(Batch)
-class BatchAdmin(admin.ModelAdmin):
-    """View only, so stock cannot be changed without a recorded movement."""
-
-    list_display = ("medicine", "branch", "batch_number", "quantity", "expiry_date")
-    list_select_related = ("medicine", "branch")
+class ViewOnlyAdmin(admin.ModelAdmin):
+    """Stock must not change without a recorded movement."""
 
     def has_add_permission(self, request):
         return False
@@ -18,3 +14,16 @@ class BatchAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(Batch)
+class BatchAdmin(ViewOnlyAdmin):
+    list_display = ("medicine", "branch", "batch_number", "quantity", "expiry_date")
+    list_select_related = ("medicine", "branch")
+
+
+@admin.register(StockMovement)
+class StockMovementAdmin(ViewOnlyAdmin):
+    list_display = ("batch", "type", "change", "balance_after", "user", "created_at")
+    list_select_related = ("batch__medicine", "user")
+    list_filter = ("type",)

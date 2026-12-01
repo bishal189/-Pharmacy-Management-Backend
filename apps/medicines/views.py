@@ -1,7 +1,4 @@
 from django.db import transaction
-from django.db.models import DateField, IntegerField, Min, OuterRef, Subquery, Sum, Value
-from django.db.models.functions import Coalesce
-from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
@@ -11,10 +8,10 @@ from rest_framework.filters import OrderingFilter, SearchFilter
 from apps.accounts.models import Role
 from apps.accounts.permissions import IsAnyRole, IsBranchAdminOrAbove
 from apps.branches.scoping import requested_branch_id
-from apps.inventory.models import Batch
 
 from .filters import MedicineFilter
 from .models import Category, Medicine
+from .queries import with_stock
 from .serializers import CategorySerializer, MedicineSerializer
 
 
@@ -90,28 +87,7 @@ class MedicineViewSet(CatalogPermissionMixin, LockedUpdateMixin, viewsets.ModelV
         if user.role == Role.STAFF or default_list:
             queryset = queryset.filter(is_active=True)
 
-        batches = Batch.objects.filter(medicine=OuterRef("pk"), quantity__gt=0)
-        branch_id = requested_branch_id(self.request)
-        if branch_id is not None:
-            batches = batches.filter(branch_id=branch_id)
-
-        # Subqueries rather than joins, so the totals cannot be multiplied.
-        today = timezone.localdate()
-
-        def aggregate(batch_queryset, expression, output_field):
-            rows = batch_queryset.order_by().values("medicine").annotate(v=expression)
-            return Subquery(rows.values("v"), output_field=output_field)
-
-        def total(batch_queryset):
-            value = aggregate(batch_queryset, Sum("quantity"), IntegerField())
-            return Coalesce(value, Value(0))
-
-        valid = batches.filter(expiry_date__gte=today)
-        return queryset.annotate(
-            quantity=total(valid),
-            expired_quantity=total(batches.filter(expiry_date__lt=today)),
-            expiry_date=aggregate(valid, Min("expiry_date"), DateField()),
-        )
+        return with_stock(queryset, requested_branch_id(self.request))
 
     def perform_create(self, serializer):
         medicine = serializer.save()

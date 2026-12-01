@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
@@ -50,3 +51,46 @@ class Batch(models.Model):
 
     def __str__(self):
         return f"{self.medicine} / {self.batch_number}"
+
+
+class StockMovement(models.Model):
+    """Append-only log of every stock change. A database trigger blocks edits and deletes."""
+
+    class Type(models.TextChoices):
+        STOCK_IN = "STOCK_IN", "Stock in"
+        ADJUSTMENT = "ADJUSTMENT", "Adjustment"
+        SALE = "SALE", "Sale"
+
+    batch = models.ForeignKey(Batch, on_delete=models.PROTECT, related_name="movements")
+    type = models.CharField(max_length=20, choices=Type.choices)
+    change = models.IntegerField()
+    balance_after = models.PositiveIntegerField()
+    reason = models.CharField(max_length=255, blank=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="stock_movements"
+    )
+    # Identifies the API request, so a retry is not applied twice.
+    idempotency_key = models.CharField(max_length=64, null=True, blank=True)
+    request_hash = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(type="STOCK_IN", change__gt=0)
+                | (Q(type="ADJUSTMENT") & ~Q(change=0) & ~Q(reason=""))
+                | Q(type="SALE", change__lt=0),
+                name="movement_change_matches_type",
+            ),
+            models.CheckConstraint(
+                condition=Q(balance_after__gte=0), name="movement_balance_not_negative"
+            ),
+            models.UniqueConstraint(
+                fields=["user", "idempotency_key"], name="movement_idempotency_unique"
+            ),
+        ]
+        indexes = [models.Index(fields=["created_at"], name="movement_created_idx")]
+
+    def __str__(self):
+        return f"{self.batch_id}: {self.change:+d}"

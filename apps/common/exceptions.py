@@ -1,6 +1,7 @@
 from django.db import IntegrityError
 from django.db.models import ProtectedError
 from rest_framework import status
+from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 from rest_framework.views import set_rollback
@@ -23,3 +24,11 @@ def exception_handler(exc, context):
         return drf_exception_handler(exc, context)
     set_rollback()
     return Response({"detail": message}, status=status.HTTP_409_CONFLICT)
+
+
+class Conflict(APIException):
+    """The request is valid, but not in the current state of the data."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "The request conflicts with existing data."
+    default_code = "conflict"
