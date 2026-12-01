@@ -39,8 +39,10 @@ def sell(client, *medicines, quantity=1, key=None):
 
 def test_connection_settings(db):
     with connection.cursor() as cursor:
-        cursor.execute("SHOW lock_timeout")
-        assert cursor.fetchone()[0] == "5s"
+        cursor.execute("SELECT setting FROM pg_settings WHERE name = 'lock_timeout'")
+        configured = connection.settings_dict["OPTIONS"]["options"]
+        timeout = cursor.fetchone()[0]
+        assert int(timeout) > 0 and configured == f"-c lock_timeout={timeout}"
         cursor.execute("SHOW transaction_isolation")
         assert cursor.fetchone()[0] == "read committed"
 

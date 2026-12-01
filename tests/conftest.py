@@ -17,7 +17,9 @@ PASSWORD = "Str0ng-Pharma-Pass!"
 
 
 @pytest.fixture(autouse=True)
-def fast_passwords(settings):
+def fixed_settings(settings):
+    # The result must not depend on the developer's .env.
+    settings.TAX_RATE_PERCENT = Decimal("0")
     settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 
