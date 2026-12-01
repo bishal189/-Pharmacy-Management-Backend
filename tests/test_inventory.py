@@ -1,31 +1,18 @@
-import threading
-from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from django.db import DatabaseError, IntegrityError, connection, transaction
-from django.db.models import Sum
-from django.utils import timezone
+from django.db import DatabaseError, IntegrityError, transaction
 
 from apps.inventory import services
 from apps.inventory.models import Batch, StockMovement
 from apps.medicines.models import Medicine
+from tests.helpers import assert_ledger_matches, day, run_together, send
 
 STOCK_IN = "/api/v1/inventory/stock-in/"
 LOW = "/api/v1/inventory/low-stock/"
 EXPIRING = "/api/v1/inventory/expiring-soon/"
 MOVEMENTS = "/api/v1/stock-movements/"
 BATCHES = "/api/v1/batches/"
-
-
-def day(n):
-    return (timezone.localdate() + timedelta(days=n)).isoformat()
-
-
-def send(client, url, body, key=None):
-    return client.post(
-        url, body, format="json", HTTP_IDEMPOTENCY_KEY=key or str(uuid4())
-    )
 
 
 def adjust(client, batch, change, reason="Stock count", key=None):
@@ -70,12 +57,6 @@ def stocked(manager, body):
     response = send(manager, STOCK_IN, body)
     assert response.status_code == 201, response.data
     return Batch.objects.get(pk=response.data["batch"])
-
-
-def assert_ledger_matches():
-    for batch in Batch.objects.all():
-        assert batch.quantity == batch.movements.aggregate(s=Sum("change"))["s"]
-        assert batch.quantity == batch.movements.first().balance_after
 
 
 # --- Stock in ---
@@ -439,26 +420,6 @@ def test_report_parameter_validation(cashier, url, params):
 
 
 # --- Concurrency ---
-
-
-def run_together(*jobs):
-    barrier = threading.Barrier(len(jobs))
-    results = []
-
-    def run(job):
-        try:
-            barrier.wait(timeout=10)
-            results.append(job())
-        finally:
-            connection.close()
-
-    threads = [threading.Thread(target=run, args=(job,)) for job in jobs]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(timeout=30)
-    assert len(results) == len(jobs), "a request crashed or hung"
-    return sorted(results)
 
 
 @pytest.mark.django_db(transaction=True)

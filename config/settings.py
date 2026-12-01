@@ -1,7 +1,9 @@
 import os
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -30,6 +32,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.medicines",
     "apps.inventory",
+    "apps.billing",
 ]
 
 MIDDLEWARE = [
@@ -88,6 +91,16 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Sales tax in percent, applied to each invoice after its discount.
+try:
+    TAX_RATE_PERCENT = Decimal(os.environ.get("TAX_RATE_PERCENT", "0"))
+    if not 0 <= TAX_RATE_PERCENT <= 100 or TAX_RATE_PERCENT != round(TAX_RATE_PERCENT, 2):
+        raise ValueError
+except (InvalidOperation, ValueError) as exc:
+    raise ImproperlyConfigured(
+        "TAX_RATE_PERCENT must be between 0 and 100, with at most two decimals."
+    ) from exc
 
 # Secure by default: every endpoint requires a JWT unless it opts out.
 REST_FRAMEWORK = {

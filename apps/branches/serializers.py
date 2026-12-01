@@ -25,3 +25,24 @@ class BranchSerializer(serializers.ModelSerializer):
             "is_active", "created_at", "updated_at",
         ]  # fmt: skip
         read_only_fields = ["created_at", "updated_at"]
+
+
+class BranchChoiceMixin:
+    """For serializers with an optional `branch`, which defaults to the user's own."""
+
+    def get_fields(self):
+        fields = super().get_fields()
+        user = getattr(self.context.get("request"), "user", None)
+        # Another branch's ID looks nonexistent.
+        if user and user.is_authenticated and not user.is_super_admin:
+            fields["branch"].queryset = Branch.objects.filter(pk=user.branch_id)
+        return fields
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        user = self.context["request"].user
+        if "branch" not in attrs:
+            if user.is_super_admin:
+                raise serializers.ValidationError({"branch": ["This field is required."]})
+            attrs["branch"] = user.branch
+        return attrs

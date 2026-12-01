@@ -45,6 +45,20 @@ def record_movement(batch, *, type, change, user, reason="", key=None, request_h
     )
 
 
+def lock_sellable_batches(branch, medicine_ids):
+    """Lock the unexpired, non-empty batches of these medicines, in ID order."""
+    return list(
+        Batch.objects.select_for_update(no_key=True)
+        .filter(
+            branch=branch,
+            medicine_id__in=list(medicine_ids),
+            quantity__gt=0,
+            expiry_date__gte=timezone.localdate(),
+        )
+        .order_by("pk")
+    )
+
+
 def _find_replay(user, key, request_hash):
     movement = StockMovement.objects.filter(user=user, idempotency_key=key).first()
     if movement and movement.request_hash != request_hash:

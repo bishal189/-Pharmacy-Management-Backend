@@ -1,19 +1,8 @@
 from django.contrib import admin
 
+from apps.common.admin import ViewOnlyAdmin
+
 from .models import Batch, StockMovement
-
-
-class ViewOnlyAdmin(admin.ModelAdmin):
-    """Stock must not change without a recorded movement."""
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        return False
 
 
 @admin.register(Batch)

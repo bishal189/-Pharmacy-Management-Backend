@@ -2,6 +2,7 @@ import hashlib
 import json
 import re
 
+from django.db import connection
 from drf_spectacular.utils import OpenApiParameter
 from rest_framework.exceptions import ValidationError
 
@@ -29,3 +30,11 @@ def get_idempotency_key(request):
 def hash_request(operation, data):
     payload = json.dumps([operation, data], sort_keys=True, default=str)
     return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def lock_key(user, key):
+    """Make concurrent requests with the same key wait until this transaction ends."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"{user.pk}:{key}"]
+        )

@@ -4,6 +4,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from apps.branches.models import Branch
+from apps.branches.serializers import BranchChoiceMixin
 from apps.medicines.models import Medicine
 
 from .models import Batch, StockMovement
@@ -46,7 +47,7 @@ class StockMovementSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class StockInSerializer(serializers.Serializer):
+class StockInSerializer(BranchChoiceMixin, serializers.Serializer):
     branch = serializers.PrimaryKeyRelatedField(
         queryset=Branch.objects.all(),
         required=False,
@@ -60,22 +61,6 @@ class StockInSerializer(serializers.Serializer):
         max_digits=10, decimal_places=2, min_value=Decimal("0")
     )
     reason = serializers.CharField(max_length=255, default="", allow_blank=True)
-
-    def get_fields(self):
-        fields = super().get_fields()
-        user = getattr(self.context.get("request"), "user", None)
-        # Another branch's ID looks nonexistent.
-        if user and user.is_authenticated and not user.is_super_admin:
-            fields["branch"].queryset = Branch.objects.filter(pk=user.branch_id)
-        return fields
-
-    def validate(self, attrs):
-        user = self.context["request"].user
-        if "branch" not in attrs:
-            if user.is_super_admin:
-                raise serializers.ValidationError({"branch": ["This field is required."]})
-            attrs["branch"] = user.branch
-        return attrs
 
 
 class AdjustStockSerializer(serializers.Serializer):
