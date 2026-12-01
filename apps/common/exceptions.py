@@ -1,4 +1,6 @@
-from django.db import IntegrityError
+import logging
+
+from django.db import IntegrityError, OperationalError
 from django.db.models import ProtectedError
 from rest_framework import status
 from rest_framework.exceptions import APIException
@@ -13,8 +15,31 @@ CONFLICTS = {
 }
 
 
+# The transaction was rolled back only because of other activity, so a retry can succeed.
+RETRYABLE = {
+    "40001": "serialization failure",
+    "40P01": "deadlock",
+    "55P03": "lock timeout",
+}
+
+logger = logging.getLogger(__name__)
+
+
 def exception_handler(exc, context):
-    """Return 409 for data conflicts. Other database errors stay 500: they are bugs."""
+    """Return 409 for data conflicts and 503 for lock problems.
+
+    Other database errors stay 500: they are bugs.
+    """
+    if isinstance(exc, OperationalError):
+        reason = RETRYABLE.get(getattr(exc.__cause__, "sqlstate", None))
+        if reason:
+            logger.warning("Request aborted by a %s", reason)
+            set_rollback()
+            return Response(
+                {"detail": "The system is busy. Please retry the request."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                headers={"Retry-After": "1"},
+            )
     message = None
     if isinstance(exc, ProtectedError):
         message = "This record is in use and cannot be deleted."

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
+from psycopg import IsolationLevel
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -70,6 +71,13 @@ DATABASES = {
         "PASSWORD": os.environ["POSTGRES_PASSWORD"],
         "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+        "OPTIONS": {
+            # The services rely on this level: after waiting for a row lock, they
+            # must see the latest committed stock.
+            "isolation_level": IsolationLevel.READ_COMMITTED,
+            # Give up on a lock after this long (503) rather than hang.
+            "options": f"-c lock_timeout={int(os.environ.get('DB_LOCK_TIMEOUT_MS', 5000))}",
+        },
     }
 }
 
