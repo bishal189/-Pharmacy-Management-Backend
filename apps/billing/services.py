@@ -9,7 +9,7 @@ from django.conf import settings
 from django.db import connection, transaction
 from rest_framework.exceptions import ValidationError
 
-from apps.common.exceptions import Conflict
+from apps.common.exceptions import IdempotencyConflict
 from apps.common.idempotency import hash_request, lock_key
 from apps.inventory.models import StockMovement
 from apps.inventory.services import InsufficientStock, lock_sellable_batches, record_movement
@@ -92,9 +92,7 @@ def create_sale(*, user, branch, items, discount, customer_name, customer_phone,
     existing = Invoice.objects.filter(cashier=user, idempotency_key=key).first()
     if existing:
         if existing.request_hash != request_hash:
-            raise Conflict(
-                "This Idempotency-Key was already used for a different request."
-            )
+            raise IdempotencyConflict()
         return existing, False
 
     if not branch.is_active:

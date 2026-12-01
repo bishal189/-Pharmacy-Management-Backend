@@ -71,7 +71,7 @@ def test_super_admin_manages_all_branches(root, branch, other_branch):
 def test_branch_validation(root, branch, overrides, field):
     response = root.post(URL, {"code": "NEW", "name": "New", **overrides})
     assert response.status_code == 400
-    assert field in response.data
+    assert field in response.data["errors"]
 
 
 def test_anonymous_gets_401(api, branch):
@@ -129,9 +129,9 @@ def test_branch_admin_creates_staff_in_own_branch(manager, branch, send_branch):
 @pytest.mark.parametrize("role", [Role.BRANCH_ADMIN, Role.SUPER_ADMIN])
 def test_branch_admin_cannot_grant_roles(manager, staff, role):
     body = {"username": "new", "password": PASSWORD, "role": role}
-    assert "role" in manager.post(USERS, body).data
+    assert "role" in manager.post(USERS, body).data["errors"]
     response = manager.patch(user_url(staff), {"role": role})
-    assert response.status_code == 400 and "role" in response.data
+    assert response.status_code == 400 and "role" in response.data["errors"]
     staff.refresh_from_db()
     assert staff.role == Role.STAFF
     assert not User.objects.filter(username="new").exists()
@@ -145,7 +145,7 @@ def test_branch_admin_cannot_use_other_branch(manager, staff, other_branch):
     missing = manager.patch(user_url(staff), {"branch": 999999})
     assert [r.status_code for r in (create, move, clear, missing)] == [400] * 4
     # A real foreign branch must be indistinguishable from a nonexistent one.
-    assert move.data["branch"][0].code == missing.data["branch"][0].code
+    assert move.data["errors"]["branch"][0].code == missing.data["errors"]["branch"][0].code
     staff.refresh_from_db()
     assert staff.branch_id != other_branch.pk
 
@@ -177,23 +177,23 @@ def test_super_admin_assigns_users(root, staff, other_branch):
 @pytest.mark.parametrize("role", [Role.BRANCH_ADMIN, Role.STAFF])
 def test_branch_is_required_for_non_super_admins(root, role):
     response = root.post(USERS, {"username": "n", "password": PASSWORD, "role": role})
-    assert response.status_code == 400 and "branch" in response.data
+    assert response.status_code == 400 and "branch" in response.data["errors"]
 
 
 def test_super_admin_role_has_no_branch(root, staff, branch):
     body = {"username": "n", "password": PASSWORD, "role": "SUPER_ADMIN", "branch": branch.pk}
-    assert "branch" in root.post(USERS, body).data
+    assert "branch" in root.post(USERS, body).data["errors"]
     # Promotion clears the branch; demotion needs one.
     assert root.patch(user_url(staff), {"role": "SUPER_ADMIN"}).status_code == 200
     staff.refresh_from_db()
     assert staff.branch_id is None
-    assert "branch" in root.patch(user_url(staff), {"role": "STAFF"}).data
+    assert "branch" in root.patch(user_url(staff), {"role": "STAFF"}).data["errors"]
 
 
 def test_cannot_assign_to_inactive_branch(root, staff, other_branch):
     Branch.objects.filter(pk=other_branch.pk).update(is_active=False)
     response = root.patch(user_url(staff), {"branch": other_branch.pk})
-    assert response.status_code == 400 and "branch" in response.data
+    assert response.status_code == 400 and "branch" in response.data["errors"]
 
 
 def test_branch_move_applies_to_existing_token(manager, branch_admin, staff, outsider, other_branch):

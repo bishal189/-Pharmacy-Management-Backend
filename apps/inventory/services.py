@@ -8,7 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from apps.common.exceptions import Conflict
+from apps.common.exceptions import Conflict, IdempotencyConflict
 from apps.common.idempotency import hash_request
 from apps.medicines.models import Medicine
 
@@ -62,7 +62,7 @@ def lock_sellable_batches(branch, medicine_ids):
 def _find_replay(user, key, request_hash):
     movement = StockMovement.objects.filter(user=user, idempotency_key=key).first()
     if movement and movement.request_hash != request_hash:
-        raise Conflict("This Idempotency-Key was already used for a different request.")
+        raise IdempotencyConflict()
     return movement
 
 

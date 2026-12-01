@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import generics, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -39,7 +39,10 @@ def movement_response(movement, created):
     )
 
 
-MOVEMENT_RESPONSES = {201: StockMovementSerializer, 200: StockMovementSerializer}
+MOVEMENT_RESPONSES = {
+    201: OpenApiResponse(StockMovementSerializer, "Created"),
+    200: OpenApiResponse(StockMovementSerializer, "Retry: the original result"),
+}
 
 
 class BatchViewSet(BranchScopedMixin, viewsets.ReadOnlyModelViewSet):

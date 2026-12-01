@@ -1,9 +1,19 @@
+from drf_spectacular.utils import OpenApiExample, extend_schema_serializer
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
 from .models import Branch
 
 
+@extend_schema_serializer(
+    examples=[
+        OpenApiExample(
+            "Branch",
+            request_only=True,
+            value={"code": "KTM", "name": "Kathmandu", "phone": "+977 1-4000000"},
+        )
+    ]
+)
 class BranchSerializer(serializers.ModelSerializer):
     class CodeField(serializers.CharField):
         def to_internal_value(self, data):

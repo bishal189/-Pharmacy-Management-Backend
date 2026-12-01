@@ -93,12 +93,12 @@ def test_branch_roles_can_sell(request, fixture, medicine, stock):
 
 
 def test_super_admin_must_choose_an_active_branch(root, medicine, stock, branch):
-    assert "branch" in sell(root, (medicine, 1)).data
+    assert "branch" in sell(root, (medicine, 1)).data["errors"]
     assert sell(root, (medicine, 1), branch=branch.pk).status_code == 201
     branch.is_active = False
     branch.save()
     response = sell(root, (medicine, 1), branch=branch.pk)
-    assert response.status_code == 400 and "branch" in response.data
+    assert response.status_code == 400 and "branch" in response.data["errors"]
 
 
 def test_invoice_numbers_are_per_branch_and_gapless(
@@ -250,7 +250,7 @@ def test_ledger_matches_after_sales(manager, cashier, medicine):
 )
 def test_item_validation(cashier, body, field):
     response = send(cashier, URL, body)
-    assert response.status_code == 400 and field in response.data
+    assert response.status_code == 400 and field in response.data["errors"]
 
 
 @pytest.mark.parametrize(
@@ -267,7 +267,7 @@ def test_item_validation(cashier, body, field):
 )
 def test_sale_validation(cashier, medicine, stock, extra, field):
     response = sell(cashier, (medicine, 1), **extra)
-    assert response.status_code == 400 and field in response.data
+    assert response.status_code == 400 and field in response.data["errors"]
     assert quantity(stock[0]) == 10
     assert_nothing_sold()
 
@@ -275,14 +275,14 @@ def test_sale_validation(cashier, medicine, stock, extra, field):
 def test_duplicate_medicine_is_rejected(cashier, medicine, stock):
     response = sell(cashier, (medicine, 1), (medicine, 2))
     assert response.status_code == 400
-    assert "more than once" in str(response.data["items"])
+    assert "more than once" in str(response.data["errors"]["items"])
     assert_nothing_sold()
 
 
 def test_inactive_medicine_cannot_be_sold(cashier, medicine, stock):
     Medicine.objects.update(is_active=False)
     response = sell(cashier, (medicine, 1))
-    assert response.status_code == 400 and "items" in response.data
+    assert response.status_code == 400 and "items" in response.data["errors"]
 
 
 # --- Access ---
@@ -298,7 +298,7 @@ def test_cannot_sell_from_another_branch(manager, medicine, make_batch, other_br
     real = sell(manager, (medicine, 1), branch=other_branch.pk)
     fake = sell(manager, (medicine, 1), branch=999999)
     assert real.status_code == fake.status_code == 400
-    assert real.data["branch"][0].code == fake.data["branch"][0].code
+    assert real.data["errors"]["branch"][0].code == fake.data["errors"]["branch"][0].code
     assert_nothing_sold()
 
 
@@ -403,7 +403,7 @@ def test_key_is_required(cashier, medicine, stock, key):
     headers = {} if key is None else {"HTTP_IDEMPOTENCY_KEY": key}
     body = {"items": [{"medicine": medicine.pk, "quantity": 1}]}
     response = cashier.post(URL, body, format="json", **headers)
-    assert response.status_code == 400 and "Idempotency-Key" in response.data
+    assert response.status_code == 400 and "Idempotency-Key" in response.data["errors"]
 
 
 # --- Failures roll everything back ---

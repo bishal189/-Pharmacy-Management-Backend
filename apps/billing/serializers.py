@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from drf_spectacular.utils import OpenApiExample, extend_schema_serializer
 from rest_framework import serializers
 
 from apps.branches.models import Branch
@@ -18,6 +19,15 @@ class SaleItemSerializer(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=1, max_value=1_000_000)
 
 
+@extend_schema_serializer(
+    examples=[
+        OpenApiExample(
+            "Sale",
+            request_only=True,
+            value={"customer_name": "Asha", "discount": "1.00", "items": [{"medicine": 1, "quantity": 4}, {"medicine": 2, "quantity": 1}]},
+        )
+    ]
+)
 class SaleSerializer(BranchChoiceMixin, serializers.Serializer):
     """Prices, tax, and totals are never taken from the client."""
 

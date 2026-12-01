@@ -104,25 +104,25 @@ def test_stock_in_with_conflicting_batch_details(manager, stocked, body, change)
 )
 def test_stock_in_validation(manager, body, overrides, field):
     response = send(manager, STOCK_IN, {**body, **overrides})
-    assert response.status_code == 400 and field in response.data
+    assert response.status_code == 400 and field in response.data["errors"]
     assert not Batch.objects.exists() and not StockMovement.objects.exists()
 
 
 def test_stock_in_rejects_inactive_medicine(manager, medicine, body):
     Medicine.objects.update(is_active=False)
     response = send(manager, STOCK_IN, body)
-    assert response.status_code == 400 and "medicine" in response.data
+    assert response.status_code == 400 and "medicine" in response.data["errors"]
 
 
 def test_super_admin_must_choose_an_active_branch(root, body, other_branch):
-    assert "branch" in send(root, STOCK_IN, body).data
+    assert "branch" in send(root, STOCK_IN, body).data["errors"]
     response = send(root, STOCK_IN, {**body, "branch": other_branch.pk})
     assert response.status_code == 201
     assert Batch.objects.get().branch == other_branch
     other_branch.is_active = False
     other_branch.save()
     response = send(root, STOCK_IN, {**body, "branch": other_branch.pk})
-    assert response.status_code == 400 and "branch" in response.data
+    assert response.status_code == 400 and "branch" in response.data["errors"]
 
 
 def test_branches_have_separate_stock(root, manager, stocked, body, other_branch):
@@ -167,7 +167,7 @@ def test_stock_cannot_become_negative(manager, stocked):
 )
 def test_adjustment_validation(manager, stocked, payload, field):
     response = send(manager, f"{BATCHES}{stocked.pk}/adjust/", payload)
-    assert response.status_code == 400 and field in response.data
+    assert response.status_code == 400 and field in response.data["errors"]
     assert quantity(stocked) == 20
 
 
@@ -205,7 +205,7 @@ def test_branch_admin_cannot_touch_other_branches(manager, make_batch, other_bra
     real = send(manager, STOCK_IN, {**body, "branch": other_branch.pk})
     fake = send(manager, STOCK_IN, {**body, "branch": 999999})
     assert real.status_code == fake.status_code == 400
-    assert real.data["branch"][0].code == fake.data["branch"][0].code
+    assert real.data["errors"]["branch"][0].code == fake.data["errors"]["branch"][0].code
     assert quantity(foreign) == 10
     assert not StockMovement.objects.exists()
 
@@ -268,7 +268,7 @@ def test_key_is_required_and_validated(manager, stocked, body, key):
     headers = {} if key is None else {"HTTP_IDEMPOTENCY_KEY": key}
     for url in (STOCK_IN, f"{BATCHES}{stocked.pk}/adjust/"):
         response = manager.post(url, body, format="json", **headers)
-        assert response.status_code == 400 and "Idempotency-Key" in response.data
+        assert response.status_code == 400 and "Idempotency-Key" in response.data["errors"]
 
 
 # --- Movement history ---

@@ -93,13 +93,13 @@ def test_create_user(admin_client, branch, role):
 def test_create_validation(admin_client, branch, overrides, field):
     response = admin_client.post(URL, payload(branch=branch.pk, **overrides))
     assert response.status_code == 400
-    assert field in response.data
+    assert field in response.data["errors"]
 
 
 def test_create_requires_password(admin_client, branch):
     response = admin_client.post(URL, {"username": "newbie", "branch": branch.pk})
     assert response.status_code == 400
-    assert "password" in response.data
+    assert "password" in response.data["errors"]
 
 
 def test_update_and_password_reset(admin_client, staff):

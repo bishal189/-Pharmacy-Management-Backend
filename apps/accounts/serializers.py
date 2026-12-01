@@ -1,6 +1,7 @@
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.crypto import constant_time_compare
+from drf_spectacular.utils import OpenApiExample, extend_schema_serializer
 from rest_framework import serializers
 from rest_framework_simplejwt.exceptions import InvalidToken
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
@@ -35,6 +36,15 @@ class RefreshSerializer(TokenRefreshSerializer):
         return super().validate(attrs)
 
 
+@extend_schema_serializer(
+    examples=[
+        OpenApiExample(
+            "Staff user",
+            request_only=True,
+            value={"username": "sita", "password": "Str0ng-Pass-2026", "role": "STAFF", "branch": 1},
+        )
+    ]
+)
 class UserSerializer(serializers.ModelSerializer):
     """Account management by Super Admins, and by Branch Admins for their own Staff."""
 

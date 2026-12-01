@@ -1,5 +1,5 @@
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.response import Response
@@ -40,7 +40,10 @@ class InvoiceViewSet(
 
     @extend_schema(
         request=SaleSerializer,
-        responses={201: InvoiceSerializer, 200: InvoiceSerializer},
+        responses={
+    201: OpenApiResponse(InvoiceSerializer, "Created"),
+    200: OpenApiResponse(InvoiceSerializer, "Retry: the original result"),
+},
         parameters=[IDEMPOTENCY_HEADER],
     )
     def create(self, request):

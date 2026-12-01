@@ -1,9 +1,19 @@
+from drf_spectacular.utils import OpenApiExample, extend_schema_serializer
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
 from .models import Category, Medicine
 
 
+@extend_schema_serializer(
+    examples=[
+        OpenApiExample(
+            "Category",
+            request_only=True,
+            value={"name": "Painkillers"},
+        )
+    ]
+)
 class CategorySerializer(serializers.ModelSerializer):
     name = serializers.CharField(
         max_length=100,
@@ -16,6 +26,15 @@ class CategorySerializer(serializers.ModelSerializer):
         read_only_fields = ["created_at"]
 
 
+@extend_schema_serializer(
+    examples=[
+        OpenApiExample(
+            "Medicine",
+            request_only=True,
+            value={"name": "Paracetamol 500mg", "category": 1, "price": "2.50"},
+        )
+    ]
+)
 class MedicineSerializer(serializers.ModelSerializer):
     name = serializers.CharField(
         max_length=200,

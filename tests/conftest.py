@@ -11,6 +11,7 @@ from apps.accounts.models import Role, User
 from apps.branches.models import Branch
 from apps.inventory.models import Batch
 from apps.medicines.models import Category, Medicine
+from tests.contract import check_contract
 
 PASSWORD = "Str0ng-Pharma-Pass!"
 
@@ -23,6 +24,19 @@ def fast_passwords(settings):
 @pytest.fixture(autouse=True)
 def clear_throttle_cache():
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def check_api_contract(monkeypatch):
+    """Check every API response in every test against the documented contract."""
+    original = APIClient.request
+
+    def request(self, **kwargs):
+        response = original(self, **kwargs)
+        check_contract(kwargs["REQUEST_METHOD"], kwargs["PATH_INFO"], response)
+        return response
+
+    monkeypatch.setattr(APIClient, "request", request)
 
 
 @pytest.fixture

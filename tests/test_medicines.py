@@ -106,14 +106,14 @@ def test_anonymous_gets_401(api, db, base):
 def test_medicine_validation(manager, medicine, body, overrides, field):
     response = manager.post(URL, {**body, **overrides})
     assert response.status_code == 400
-    assert field in response.data
+    assert field in response.data["errors"]
 
 
 @pytest.mark.parametrize("field", ["name", "category", "price"])
 def test_required_fields(manager, body, field):
     del body[field]
     response = manager.post(URL, body)
-    assert response.status_code == 400 and field in response.data
+    assert response.status_code == 400 and field in response.data["errors"]
 
 
 def test_stock_fields_cannot_be_set_through_the_catalog(manager, medicine, make_batch):
@@ -171,7 +171,7 @@ def test_category_crud(manager):
 @pytest.mark.parametrize("name", ["", "PAINKILLERS", "x" * 101])
 def test_category_validation(manager, category, name):
     response = manager.post(CATEGORIES, {"name": name})
-    assert response.status_code == 400 and "name" in response.data
+    assert response.status_code == 400 and "name" in response.data["errors"]
 
 
 def test_category_in_use_returns_409(manager, medicine, category):

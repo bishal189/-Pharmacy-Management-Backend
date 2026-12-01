@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.utils import timezone
+from drf_spectacular.utils import OpenApiExample, extend_schema_serializer
 from rest_framework import serializers
 
 from apps.branches.models import Branch
@@ -47,6 +48,15 @@ class StockMovementSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+@extend_schema_serializer(
+    examples=[
+        OpenApiExample(
+            "Delivery",
+            request_only=True,
+            value={"medicine": 1, "batch_number": "PCM-001", "quantity": 100, "expiry_date": "2030-12-31", "cost_price": "1.50"},
+        )
+    ]
+)
 class StockInSerializer(BranchChoiceMixin, serializers.Serializer):
     branch = serializers.PrimaryKeyRelatedField(
         queryset=Branch.objects.all(),
@@ -63,6 +73,15 @@ class StockInSerializer(BranchChoiceMixin, serializers.Serializer):
     reason = serializers.CharField(max_length=255, default="", allow_blank=True)
 
 
+@extend_schema_serializer(
+    examples=[
+        OpenApiExample(
+            "Damaged stock",
+            request_only=True,
+            value={"change": -2, "reason": "Damaged"},
+        )
+    ]
+)
 class AdjustStockSerializer(serializers.Serializer):
     change = serializers.IntegerField(
         min_value=-MAX_CHANGE,

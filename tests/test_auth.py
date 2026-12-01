@@ -115,7 +115,7 @@ def test_change_password_validation(client_for, staff, old, new, field):
         CHANGE, {"old_password": old, "new_password": new}
     )
     assert response.status_code == 400
-    assert field in response.data
+    assert field in response.data["errors"]
     staff.refresh_from_db()
     assert staff.check_password(PASSWORD)
 
