@@ -12,6 +12,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 
 from apps.branches.scoping import BranchScopedMixin
 
+from .filters import UserFilter
 from .models import Role, User
 from .permissions import IsBranchAdminOrAbove
 from .serializers import (
@@ -67,7 +68,7 @@ class UserViewSet(BranchScopedMixin, viewsets.ModelViewSet):
     serializer_class = UserSerializer
     permission_classes = [IsBranchAdminOrAbove]
     filter_backends = [DjangoFilterBackend, SearchFilter]
-    filterset_fields = ["role", "branch", "is_active"]
+    filterset_class = UserFilter
     search_fields = ["username", "email", "first_name", "last_name"]
 
     def get_queryset(self):

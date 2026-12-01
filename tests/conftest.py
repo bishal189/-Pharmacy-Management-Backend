@@ -1,9 +1,16 @@
+from datetime import timedelta
+from decimal import Decimal
+from itertools import count
+
 import pytest
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import Role, User
 from apps.branches.models import Branch
+from apps.inventory.models import Batch
+from apps.medicines.models import Category, Medicine
 
 PASSWORD = "Str0ng-Pharma-Pass!"
 
@@ -82,3 +89,32 @@ def client_for(tokens_for):
         return client
 
     return get
+
+
+@pytest.fixture
+def category(db):
+    return Category.objects.create(name="Painkillers")
+
+
+@pytest.fixture
+def medicine(category):
+    return Medicine.objects.create(
+        name="Paracetamol 500mg", category=category, price=Decimal("2.50")
+    )
+
+
+@pytest.fixture
+def make_batch(branch, medicine):
+    numbers = count(1)
+
+    def make(quantity=10, days=30, **kwargs):
+        defaults = {
+            "branch": branch,
+            "medicine": medicine,
+            "batch_number": f"B{next(numbers)}",
+            "cost_price": Decimal("1.00"),
+            "expiry_date": timezone.localdate() + timedelta(days=days),
+        }
+        return Batch.objects.create(quantity=quantity, **{**defaults, **kwargs})
+
+    return make
